@@ -183,6 +183,7 @@ var relay = {
     const asOf = Date.now();
     const rows = (j.quotes || []).filter((q) => q.instrumentType === "stock" && q.validity === "VALID" && q.price > 0 && q.previousClose > 0 && Math.abs(q.price / q.previousClose - 1) <= 0.105).map((q) => ({ t: q.symbol, p: q.price, ch: q.changePercent, v: q.volume, val: q.turnoverEgp, mc: q.marketCapEgp, h: q.high, l: q.low, o: q.open, en: q.nameEn, ar: q.nameAr, secAr: q.sectorAr, src: "relay", asOf, status: q.dataStatus }));
     if (rows.length < 100) throw new Error("relay too few rows");
+    relay.live = rows.some((r2) => r2.status && r2.status !== "END_OF_DAY");
     return rows;
   }
 };
