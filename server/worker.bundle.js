@@ -181,12 +181,18 @@ var relay = {
     if (!r.ok) throw new Error("relay HTTP " + r.status);
     const j = await r.json();
     const asOf = Date.now();
+    relay.lastIdx = (j.indices || []).filter((i) => i && i.value > 0).map((i) => ({ t: i.symbol, name: IDX_NAME[i.symbol] || i.symbol, p: i.value, ch: i.changePercent }));
     const rows = (j.quotes || []).filter((q) => q.instrumentType === "stock" && q.validity === "VALID" && q.price > 0 && q.previousClose > 0 && Math.abs(q.price / q.previousClose - 1) <= 0.105).map((q) => ({ t: q.symbol, p: q.price, ch: q.changePercent, v: q.volume, val: q.turnoverEgp, mc: q.marketCapEgp, h: q.high, l: q.low, o: q.open, en: q.nameEn, ar: q.nameAr, secAr: q.sectorAr, src: "relay", asOf, status: q.dataStatus }));
     if (rows.length < 100) throw new Error("relay too few rows");
     relay.live = rows.some((r2) => r2.status && r2.status !== "END_OF_DAY");
     return rows;
   }
 };
+var IDX_NAME = { EGX30: "EGX30", EGX70EWI: "EGX70 EWI", EGX100EWI: "EGX100 EWI", SHARIAH: "EGX33 Shariah", EGX30CAPPED: "EGX30 Capped", "EGX35-LV": "EGX35 LV", TAMAYUZ: "Tamayuz" };
+async function tvIndices() {
+  const j = await (await fetch("https://scanner.tradingview.com/egypt/scan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ symbols: { tickers: ["EGX:EGX30", "EGX:EGX70EWI", "EGX:EGX100EWI", "EGX:EGX33"] }, columns: ["name", "description", "close", "change"] }), signal: AbortSignal.timeout(8e3) })).json();
+  return j.data.map(({ d }) => ({ t: d[0], name: d[1], p: d[2], ch: d[3] }));
+}
 var PASS = { investors: "investor-stats", news: "live-news", setups: "daily-setups", tomorrow: "tomorrow-ideas" };
 var providers = { delayed, egxlive, relay };
 var worker_default = {
@@ -221,7 +227,12 @@ var worker_default = {
       const st = JSON.parse(await env.KV.get("combiner") || "{}");
       const r = await refresh({ env, state: st, universe, hot });
       await env.KV.put("combiner", JSON.stringify(r.state));
-      const body2 = { updated: (/* @__PURE__ */ new Date()).toISOString(), delayed: r.liveCount === 0, liveCount: r.liveCount, rows: Object.entries(r.state.table).map(([t, x]) => ({ t, ...x })) };
+      let indices2 = [];
+      try {
+        indices2 = await tvIndices();
+      } catch {
+      }
+      const body2 = { updated: (/* @__PURE__ */ new Date()).toISOString(), delayed: r.liveCount === 0, liveCount: r.liveCount, indices: indices2, rows: Object.entries(r.state.table).map(([t, x]) => ({ t, ...x })) };
       await env.KV.put("market", JSON.stringify(body2));
       return json(body2);
     }
@@ -232,7 +243,15 @@ var worker_default = {
       p = delayed;
       rows = await p.quotes(env, ctx);
     }
-    const body = { updated: (/* @__PURE__ */ new Date()).toISOString(), delayed: !p.live, rows };
+    let indices = p === relay && relay.lastIdx?.length ? relay.lastIdx : [];
+    if (!indices.length) {
+      try {
+        indices = await tvIndices();
+      } catch {
+        indices = [];
+      }
+    }
+    const body = { updated: (/* @__PURE__ */ new Date()).toISOString(), delayed: !p.live, indices, rows };
     await env.KV.put("market", JSON.stringify(body));
     return json(body);
   },
