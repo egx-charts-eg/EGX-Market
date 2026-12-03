@@ -75,6 +75,7 @@ export default function App() {
 }
 
 const SEC_EN: Record<string, string> = { 'بنوك': 'Banks', 'خدمات مالية غير مصرفية': 'Non-bank financial services', 'عقارات': 'Real estate', 'أغذية و مشروبات و تبغ': 'Food, beverages & tobacco', 'مقاولات و إنشاءات هندسية': 'Contracting & engineering', 'موارد أساسية': 'Basic resources', 'مواد البناء': 'Building materials', 'رعاية صحية و ادوية': 'Healthcare & pharma', 'اتصالات و اعلام و تكنولوجيا المعلومات': 'Telecom, media & IT', 'سياحة وترفيه': 'Tourism & leisure', 'خدمات و منتجات صناعية وسيارات': 'Industrial goods, services & autos', 'منسوجات و سلع معمرة': 'Textiles & durables', 'تجارة و موزعون': 'Trade & distributors', 'تجارة وتوزيع': 'Trade & distribution', 'طاقة وخدمات مساندة': 'Energy & support services', 'ورق ومواد تعبئة و تغليف': 'Paper & packaging', 'خدمات تعليمية': 'Education services', 'خدمات النقل والشحن': 'Transport & shipping', 'مرافق': 'Utilities', '': 'Other' }
+const avgOk = (r: Row) => r.val > 0 && Math.abs(r.ch) <= 21 && !/^EGS|-/.test(r.t)
 const secKey = (r: Row) => /[\u0600-\u06FF]/.test(r.secAr || '') ? r.secAr : ''
 const secName = (k: string, lang: string) => lang === 'ar' ? (k || 'أخرى') : (SEC_EN[k] || 'Other')
 let _names: Promise<Record<string, Partial<Row>>> | null = null
@@ -92,7 +93,7 @@ function Home({ d, t, lang, open }: { d: Data; t: Record<string, string>; lang: 
   const by0 = Object.fromEntries(d.rows.map(r => [r.t, r]))
   const up = d.rows.filter(r => r.ch > 0.0001).length, dn = d.rows.filter(r => r.ch < -0.0001).length, fl = d.rows.length - up - dn
   const turn = d.rows.reduce((s, r) => s + (r.val || 0), 0)
-  const sorted = (f: (a: Row, b: Row) => number) => [...d.rows].filter(r => r.val > 1e6).sort(f).slice(0, 5)
+  const sorted = (f: (a: Row, b: Row) => number) => [...d.rows].filter(r => r.val > 1e6 && avgOk(r)).sort(f).slice(0, 5)
   return <>
     <div className="card"><h2>{t.indices}</h2><div className="grid">{d.indices.map(i => <div className="idx" key={i.t}><small>{i.name}</small><b dir="ltr">{fmt(i.p)}</b>{pc(i.ch)}</div>)}</div></div>
     <div className="card"><h2>{t.breadth}</h2>
@@ -114,7 +115,7 @@ function Market({ d, t, lang, favs, toggle, open, onlyFav }: { d: Data; t: Recor
     const s: Record<string, (a: Row, b: Row) => number> = { liquid: (a, b) => b.val - a.val, gainers: (a, b) => b.ch - a.ch, losers: (a, b) => a.ch - b.ch, az: (a, b) => a.t.localeCompare(b.t) }
     return r.sort(s[sort])
   }, [d, q, sort, sec, favs, onlyFav, lang])
-  const bySec = useMemo(() => { const m = new Map<string, Row[]>(); for (const r of d.rows) { const k = secKey(r); m.set(k, [...(m.get(k) || []), r]) } return [...m.entries()].map(([k, a]) => { const w = a.reduce((x, y) => x + (y.val || 0), 0); return { k, n: a.length, avg: w > 0 ? a.reduce((x, y) => x + y.ch * (y.val || 0), 0) / w : a.reduce((x, y) => x + y.ch, 0) / a.length, val: w } }).sort((a, b) => b.val - a.val) }, [d])
+  const bySec = useMemo(() => { const m = new Map<string, Row[]>(); for (const r of d.rows) { const k = secKey(r); m.set(k, [...(m.get(k) || []), r]) } return [...m.entries()].map(([k, a]) => { const g = a.filter(avgOk); const w = g.reduce((x, y) => x + y.val, 0); return { k, n: a.length, avg: w > 0 ? g.reduce((x, y) => x + y.ch * y.val, 0) / w : 0, val: w } }).sort((a, b) => b.val - a.val) }, [d])
   if (!onlyFav && view !== 'stocks') return <>
     <div className="chips">{(['stocks', 'sectors', 'indices'] as const).map(k => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{t[k + 'Tab']}</button>)}</div>
     {view === 'indices' && <div className="card"><div className="grid">{d.indices.map(i => <div className="idx" key={i.t}><small>{i.name}</small><b dir="ltr">{fmt(i.p)}</b>{pc(i.ch)}</div>)}</div></div>}
