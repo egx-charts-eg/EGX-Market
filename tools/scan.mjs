@@ -20,6 +20,7 @@ for (const { t, b } of all) {
   const turn = b.slice(-30).reduce((s, x) => s + x[5] * x[4], 0) / 30; if (turn < 1e6) why.push('illiquid');
   if (Math.abs(m.p / last - 1) > 0.2) why.push('mismatch');
   if (why.length) { excluded.push({ t, why }); continue; }
+  { const A0 = atr(b), lo5 = Math.min(...b.slice(-5).map(x => x[3])); if (last - lo5 > 3 * A0) { excluded.push({ t, why: ['extended'] }); continue; } }
   const s50 = sma(c, 50), s200 = sma(c, 200), R = rsi(c), A = atr(b), hi20 = Math.max(...b.slice(-21, -1).map(x => x[2])), hi252 = Math.max(...b.slice(-252).map(x => x[2]));
   const vr = b[n - 1][5] / (b.slice(-21, -1).reduce((s, x) => s + x[5], 0) / 20);
   let sc = 0; const tags = [];
