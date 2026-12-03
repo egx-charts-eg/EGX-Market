@@ -62,10 +62,12 @@ async function tvIndices() {
 }
 const PASS = { investors: 'investor-stats', news: 'live-news', setups: 'daily-setups', tomorrow: 'tomorrow-ideas' };
 import { refresh } from './combiner.mjs';
+import { aiRoute } from './ai.mjs';
 const providers = { delayed, egxlive, relay };
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const ai = await aiRoute(req, env, url); if (ai) return ai;
     const m = url.pathname.match(/^\/api\/relay\/(investors|news|setups|tomorrow)$/);
     if (m) { // cached passthrough of the partner's read endpoints: one fetch per TTL for all users
       const key = 'relay:' + m[1], hit = await env.KV.get(key), ttl = m[1] === 'news' ? 120 : 300;
