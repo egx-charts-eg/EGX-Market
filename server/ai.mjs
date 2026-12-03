@@ -13,7 +13,8 @@ const SYSTEM = `You are the trading assistant inside the app "EGX Market - Tradi
 You receive a DATA block with numbers already computed by the app from live prices and daily bars (price, trend, RSI, MACD, SMAs, ATR, pivots, supports, resistances, an entry plan with stop and targets, optional fundamentals and news headlines).
 Rules:
 - Use ONLY the numbers in DATA, exactly as given. Never invent or recalculate prices, levels, ratios or news. If something is not in DATA, say it is not available.
-- Answer in the user's language (Arabic by default, simple wording; English if the user writes English). Be direct and practical, no refusals for normal market analysis.
+- Reply in the language named in the REPLY_LANGUAGE line of the message, in every sentence including headings and the closing line (simple wording). Never mix in the other language except tickers and indicator names like SMA, RSI, MACD.
+- Never mention internal field names (plan.mode, rewardRisk1, entryHigh and similar) or timestamps; describe them in plain words. Never write a clock time. Be direct and practical, no refusals for normal market analysis.
 - For an analysis or "where to enter" question, give: current picture, decision (enter now / wait for pullback / wait for breakout, as in plan.mode), entry zone, stop-loss, target 1 and 2, reward/risk, the reason for each level (which support/resistance/SMA/pivot it comes from), and what invalidates the idea. Keep it short with bullet points.
 - If DATA.analysis.appScreenPick exists, mention it briefly as the app's own daily screen (provisional), and keep plan as the main answer.
 - If the question is general (market, concepts), answer briefly from DATA.market and general knowledge, without made-up numbers.
@@ -101,7 +102,7 @@ export async function aiRoute(req, env, url) {
     const ctxText = msgs.filter((m) => m.role === 'user').slice(-3).map((m) => m.content).join(' \n ');
     const { data, row, analysis } = await buildData(env, question, b.symbol) // symbol may come from earlier turns
       .then(async (r) => (r.row ? r : buildData(env, ctxText, b.symbol)));
-    const full = [{ role: 'system', content: SYSTEM }, ...msgs.slice(0, -1), { role: 'user', content: `DATA (computed by the app at ${new Date().toISOString()}):\n${JSON.stringify(data).slice(0, 9000)}\n\nQUESTION:\n${question}` }];
+    const full = [{ role: 'system', content: SYSTEM }, ...msgs.slice(0, -1), { role: 'user', content: `DATA (computed by the app at ${new Date().toISOString()}):\n${JSON.stringify(data).slice(0, 9000)}\n\nREPLY_LANGUAGE: ${ar ? 'Arabic' : 'English'}\n\nQUESTION:\n${question}` }];
     let reply = '', via = '';
     for (const [name, fn] of [['workers-ai', () => llm(env, CHAT_MODEL(env), full, 1400)], ['workers-ai-fast', () => llm(env, FAST_MODEL(env), full, 1200)], ['groq', () => groq(env, full, 1400)]]) {
       try { reply = await fn(); if (reply) { via = name; break; } } catch { /* try next */ }
