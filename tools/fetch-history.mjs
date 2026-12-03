@@ -13,3 +13,4 @@ for (const u of U) {
   } catch (e) { if (bad.length<2) console.log(u.id, e.message); bad.push(u.id); }
 }
 console.log('ok', ok, 'missing', bad.length);
+if (ok < (ok + bad.length) * 0.5) { console.error('too many history failures, keeping last good deploy'); process.exit(1); }
