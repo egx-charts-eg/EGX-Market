@@ -74,6 +74,9 @@ export default function App() {
   </>
 }
 
+const SEC_EN: Record<string, string> = { 'بنوك': 'Banks', 'خدمات مالية غير مصرفية': 'Non-bank financial services', 'عقارات': 'Real estate', 'أغذية و مشروبات و تبغ': 'Food, beverages & tobacco', 'مقاولات و إنشاءات هندسية': 'Contracting & engineering', 'موارد أساسية': 'Basic resources', 'مواد البناء': 'Building materials', 'رعاية صحية و ادوية': 'Healthcare & pharma', 'اتصالات و اعلام و تكنولوجيا المعلومات': 'Telecom, media & IT', 'سياحة وترفيه': 'Tourism & leisure', 'خدمات و منتجات صناعية وسيارات': 'Industrial goods, services & autos', 'منسوجات و سلع معمرة': 'Textiles & durables', 'تجارة و موزعون': 'Trade & distributors', 'تجارة وتوزيع': 'Trade & distribution', 'طاقة وخدمات مساندة': 'Energy & support services', 'ورق ومواد تعبئة و تغليف': 'Paper & packaging', 'خدمات تعليمية': 'Education services', 'خدمات النقل والشحن': 'Transport & shipping', 'مرافق': 'Utilities', '': 'Other' }
+const secKey = (r: Row) => /[\u0600-\u06FF]/.test(r.secAr || '') ? r.secAr : ''
+const secName = (k: string, lang: string) => lang === 'ar' ? (k || 'أخرى') : (SEC_EN[k] || 'Other')
 let _names: Promise<Record<string, Partial<Row>>> | null = null
 const names = (): Promise<Record<string, Partial<Row>>> => _names ||= fetch('data/names.json').then(r => r.json()).then((a: Partial<Row>[]) => Object.fromEntries(a.map(x => [x.t!, x])) as Record<string, Partial<Row>>).catch(() => ({} as Record<string, Partial<Row>>))
 const nm = (r: Row, lang: string) => lang === 'ar' ? r.ar : r.en
@@ -105,22 +108,22 @@ function Home({ d, t, lang, open }: { d: Data; t: Record<string, string>; lang: 
 
 function Market({ d, t, lang, favs, toggle, open, onlyFav }: { d: Data; t: Record<string, string>; lang: string; favs: string[]; toggle: (id: string) => void; open: (r: Row) => void; onlyFav?: boolean }) {
   const [q, setQ] = useState(''); const [sort, setSort] = useState('liquid'); const [sec, setSec] = useState(''); const [view, setView] = useState('stocks')
-  const secs = useMemo(() => [...new Set(d.rows.map(r => lang === 'ar' ? r.secAr : r.sec).filter(Boolean))].sort(), [d, lang])
+  const secs = useMemo(() => [...new Set(d.rows.map(secKey).filter(Boolean))].sort((a, b) => secName(a, lang).localeCompare(secName(b, lang))), [d, lang])
   const rows = useMemo(() => {
-    let r = d.rows.filter(x => (!onlyFav || favs.includes(x.t)) && (!sec || (lang === 'ar' ? x.secAr : x.sec) === sec) && (x.t + x.en + x.ar).toLowerCase().includes(q.toLowerCase()))
+    let r = d.rows.filter(x => (!onlyFav || favs.includes(x.t)) && (!sec || secKey(x) === sec) && (x.t + x.en + x.ar).toLowerCase().includes(q.toLowerCase()))
     const s: Record<string, (a: Row, b: Row) => number> = { liquid: (a, b) => b.val - a.val, gainers: (a, b) => b.ch - a.ch, losers: (a, b) => a.ch - b.ch, az: (a, b) => a.t.localeCompare(b.t) }
     return r.sort(s[sort])
   }, [d, q, sort, sec, favs, onlyFav, lang])
-  const bySec = useMemo(() => { const m = new Map<string, Row[]>(); for (const r of d.rows) { const k = (lang === 'ar' ? r.secAr : r.sec) || '-'; m.set(k, [...(m.get(k) || []), r]) } return [...m.entries()].map(([k, a]) => ({ k, n: a.length, avg: a.reduce((x, y) => x + y.ch, 0) / a.length, val: a.reduce((x, y) => x + (y.val || 0), 0) })).sort((a, b) => b.val - a.val) }, [d, lang])
+  const bySec = useMemo(() => { const m = new Map<string, Row[]>(); for (const r of d.rows) { const k = secKey(r); m.set(k, [...(m.get(k) || []), r]) } return [...m.entries()].map(([k, a]) => { const w = a.reduce((x, y) => x + (y.val || 0), 0); return { k, n: a.length, avg: w > 0 ? a.reduce((x, y) => x + y.ch * (y.val || 0), 0) / w : a.reduce((x, y) => x + y.ch, 0) / a.length, val: w } }).sort((a, b) => b.val - a.val) }, [d])
   if (!onlyFav && view !== 'stocks') return <>
     <div className="chips">{(['stocks', 'sectors', 'indices'] as const).map(k => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{t[k + 'Tab']}</button>)}</div>
     {view === 'indices' && <div className="card"><div className="grid">{d.indices.map(i => <div className="idx" key={i.t}><small>{i.name}</small><b dir="ltr">{fmt(i.p)}</b>{pc(i.ch)}</div>)}</div></div>}
-    {view === 'sectors' && <div className="card">{bySec.map(x => <div className="row" key={x.k} onClick={() => { setSec(x.k); setView('stocks') }}><div className="n"><b>{x.k}</b><small>{t.cnt}: {x.n} · {t.value}: {big(x.val)}</small></div><div className="p"><b>{pc(x.avg)}</b><small className="mut">{t.avgCh}</small></div></div>)}</div>}</>
+    {view === 'sectors' && <div className="card">{bySec.map(x => <div className="row" key={x.k} onClick={() => { setSec(x.k); setView('stocks') }}><div className="n"><b>{secName(x.k, lang)}</b><small>{t.cnt}: {x.n} · {t.value}: {big(x.val)}</small></div><div className="p"><b>{pc(x.avg)}</b><small className="mut">{t.avgCh}</small></div></div>)}</div>}</>
   return <>
     {!onlyFav && <div className="chips">{(['stocks', 'sectors', 'indices'] as const).map(k => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{t[k + 'Tab']}</button>)}</div>}
     <input className="search" placeholder={t.search} value={q} onChange={e => setQ(e.target.value)} />
     <div className="chips">{(['liquid', 'gainers', 'losers', 'az'] as const).map(k => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{t[k]}</button>)}</div>
-    <div className="chips"><button className={!sec ? 'on' : ''} onClick={() => setSec('')}>{t.all}</button>{secs.map(s => <button key={s} className={sec === s ? 'on' : ''} onClick={() => setSec(s)}>{s}</button>)}</div>
+    <div className="chips"><button className={!sec ? 'on' : ''} onClick={() => setSec('')}>{t.all}</button>{secs.map(s => <button key={s} className={sec === s ? 'on' : ''} onClick={() => setSec(s)}>{secName(s, lang)}</button>)}</div>
     <div className="card">{onlyFav && !rows.length ? <p className="mut">{t.nofav}</p> : rows.map(r => <RowItem key={r.t} r={r} lang={lang} open={open} fav={favs.includes(r.t)} toggle={() => toggle(r.t)} />)}</div></>
 }
 
