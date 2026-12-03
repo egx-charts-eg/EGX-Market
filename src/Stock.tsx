@@ -1,6 +1,7 @@
-import { createChart, CandlestickSeries, HistogramSeries, LineSeries, LineStyle, type UTCTimestamp } from 'lightweight-charts'
-import { useEffect, useMemo, useState } from 'react'
+import { createChart, CandlestickSeries, HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { boll, macd, read, rsi, sma, weekly, type Bar } from './ind'
+import { NewsList } from './Relay'
 import { Pill, big, fmt, nm, type Alert, type Pick, type Row, type Trade } from './util'
 
 type M = { pe?: number; pb?: number; eps?: number; roe?: number; dy?: number; de?: number; pw?: number; pm?: number; py?: number }
@@ -9,7 +10,7 @@ const X = {
   en: { back: 'Back', overview: 'Overview', levels: 'Levels', fund: 'Fundamentals', act: 'Alert & trade', trend: 'Trend', up: 'Up', down: 'Down', side: 'Sideways', mom: 'Momentum', hot: 'Overbought', cold: 'Oversold', pos: 'Positive', neg: 'Negative', neutral: 'Neutral', vol: 'Volume signal', high: 'High', normal: 'Normal', low: 'Weak', vs: 'vs 20-day average', atr: 'Volatility ATR(14)', macdL: 'MACD', hist: 'Histogram', pivots: 'Pivot points (last session)', sup: 'Supports', res: 'Resistances', r52: '52-week range', d: 'Daily', w: 'Weekly', ind: 'Indicators', levelsBtn: 'Levels', volume: 'Volume', keyStats: 'Key stats', pe: 'P/E', pb: 'P/B', eps: 'EPS', roe: 'Return on equity', dy: 'Dividend yield', de: 'Debt / equity', perf: 'Performance', pw: 'Week', pm: 'Month', py: 'Year to date', noFund: 'No fundamentals available for this stock yet.', desc: 'A plain reading of the indicators. Not a recommendation or forecast.', sig: 'Signal', line: 'MACD line', ent: 'Entry zone', tradeLv: 'Suggested trade levels', noPick: 'This stock is not in the current screen, so there are no trade levels.', delayed: 'Delayed ~15 min', bars: 'Last daily bar', intraday: 'Intraday timeframes (1m/5m/1h) turn on with the live source.', range: 'Day range', liq: 'Turnover', nobars: 'No price history for this stock; prices and fundamentals still work.' }
 }
 
-export function Detail({ r, t, lang, close, addTrade, addAlert, fav, toggleFav }: { r: Row; t: Record<string, string>; lang: string; close: () => void; addTrade: (x: Trade) => void; addAlert: (a: Alert) => void; fav: boolean; toggleFav: () => void }) {
+export function Detail({ r, t, lang, close, addTrade, addAlert, fav, toggleFav, askAi }: { askAi: (s: string) => void; r: Row; t: Record<string, string>; lang: string; close: () => void; addTrade: (x: Trade) => void; addAlert: (a: Alert) => void; fav: boolean; toggleFav: () => void }) {
   const x = X[lang as 'ar' | 'en']; const [tab, setTab] = useState('overview')
   const [bars, setBars] = useState<Bar[] | null | undefined>(undefined)
   const [pk, setPk] = useState<Pick | null>(null); const [met, setMet] = useState<M | null>(null)
@@ -30,8 +31,9 @@ export function Detail({ r, t, lang, close, addTrade, addAlert, fav, toggleFav }
     <div className="pad">
       <div className="hero"><div className="bigp" dir="ltr">{fmt(r.p)}<small> {t.egp}</small></div><Pill n={r.ch} />
         <span className="badge">{r.src === 'live' ? '● LIVE' : x.delayed}</span></div>
+      <ChartBox bars={bars} x={x} t={t} sym={r.t} lang={lang} />
       <div className="strip"><div><small>{t.hi}</small><b className="up" dir="ltr">{fmt(r.h)}</b></div><div><small>{t.lo}</small><b className="dn" dir="ltr">{fmt(r.l)}</b></div><div><small>{t.open}</small><b dir="ltr">{fmt(r.o)}</b></div><div><small>{x.liq}</small><b dir="ltr">{big(r.val)}</b></div><div><small>{t.vol}</small><b dir="ltr">{big(r.v)}</b></div></div>
-      <ChartBox bars={bars} x={x} t={t} />
+      <NewsList lang={lang} limit={8} match={{ t: r.t, ar: r.ar || '' }} title={lang === 'ar' ? 'أخبار السهم' : 'Stock news'} />
       <div className="seg">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'overview' && (rd ? <Indicators rd={rd} x={x} /> : <p className="note">{bars === undefined ? t.loading : x.nobars}</p>)}
       {tab === 'levels' && <Levels rd={rd} pk={pk} r={r} x={x} t={t} />}
@@ -40,7 +42,7 @@ export function Detail({ r, t, lang, close, addTrade, addAlert, fav, toggleFav }
         <div className="card"><h2>{t.alerts}</h2><div className="frm"><input type="number" inputMode="decimal" placeholder={t.price} value={ap} onChange={e => setAp(e.target.value)} />
           <button className="btn up" onClick={() => +ap > 0 && (addAlert({ t: r.t, dir: 'above', px: +ap }), setAp(''))}>▲ {t.alertAbove}</button><button className="btn dn" onClick={() => +ap > 0 && (addAlert({ t: r.t, dir: 'below', px: +ap }), setAp(''))}>▼ {t.alertBelow}</button></div><p className="note">{t.alertNote}</p></div>
         <div className="card"><h2>{t.addTrade}</h2><div className="frm"><input type="number" inputMode="decimal" placeholder={t.qty} value={qty} onChange={e => setQty(e.target.value)} /><input type="number" inputMode="decimal" placeholder={t.buy} value={bp} onChange={e => setBp(e.target.value)} /><button className="btn pri" onClick={() => +qty > 0 && +bp > 0 && addTrade({ t: r.t, qty: +qty, buy: +bp, at: Date.now() })}>{t.addBtn}</button></div></div>
-        <div className="card"><h2>{t.ai}</h2><button className="btn" disabled={!import.meta.env.VITE_AI_ON} style={{ opacity: 0.5 }}>{t.aiBtn}</button><p className="note">{t.aiOff}</p></div></>}
+        <div className="card"><h2>{t.ai}</h2><button className="btn pri" onClick={() => askAi(r.t)}>{t.aiBtn}</button><p className="note">{lang === 'ar' ? 'بيفتح المساعد على السهم ده.' : 'Opens the assistant on this stock.'}</p></div></>}
       <p className="note">{t.scoreNote}</p>
     </div></div>
 }
@@ -81,20 +83,35 @@ function Fund({ r, met, rd, x, t }: { r: Row; met: M | null; rd: ReturnType<type
     <div className="card"><h2>{x.perf}</h2><div className="lbl"><span className="mut">{x.pw}</span>{perf(met?.pw)}</div><div className="lbl"><span className="mut">{x.pm}</span>{perf(met?.pm)}</div><div className="lbl"><span className="mut">{x.py}</span>{perf(met?.py)}</div></div></>
 }
 
-function ChartBox({ bars, x, t }: { bars: Bar[] | null | undefined; x: typeof X.ar; t: Record<string, string> }) {
+type Dr = { k: 'line' | 'h' | 'rect' | 'pen'; c: string; pts: { l: number; p: number }[] }
+const COLORS = ['#f59e0b', '#3b82f6', '#16a34a', '#dc2626', '#a855f7']
+function ChartBox({ bars, x, t, sym, lang }: { bars: Bar[] | null | undefined; x: typeof X.ar; t: Record<string, string>; sym: string; lang: string }) {
+  const ar = lang === 'ar'
+  const [full, setFull] = useState(false)
+  const chR = useRef<IChartApi | null>(null), srR = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const [, bump] = useState(0)
+  const [tool, setTool] = useState<'' | Dr['k']>(''); const [col, setCol] = useState(COLORS[0]); const [cur, setCur] = useState<Dr | null>(null)
+  const dkey = (tfv: string) => `dr:${sym}:${tfv}`
+  const [drs, setDrs] = useState<Dr[]>([])
+
   const [rng, setRng] = useState(126); const [tf, setTf] = useState<'d' | 'w'>('d')
   const [on, setOn] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('ind') || '') } catch { return { s20: true, s50: true, vol: true } } })
   const [ref, setRef] = useState<HTMLDivElement | null>(null)
   const set = (k: string) => setOn(o => { const n = { ...o, [k]: !o[k] }; localStorage.setItem('ind', JSON.stringify(n)); return n })
   const data = useMemo(() => bars ? (tf === 'w' ? weekly(bars) : bars) : null, [bars, tf])
+  useEffect(() => { try { setDrs(JSON.parse(localStorage.getItem(dkey(tf)) || '[]')) } catch { setDrs([]) } }, [sym, tf])
+  const saveD = (d: Dr[]) => { setDrs(d); try { localStorage.setItem(dkey(tf), JSON.stringify(d)) } catch { /* full */ } }
+  useEffect(() => { if (!full) return; document.body.classList.add('fs'); return () => document.body.classList.remove('fs') }, [full])
   useEffect(() => {
     if (!ref || !data || data.length < 5) return
     const dark = document.documentElement.dataset.theme === 'dark'
     const col = dark ? { tx: '#94a3b8', gr: '#1e293b' } : { tx: '#64748b', gr: '#eef2f7' }
     const panes = 1 + (on.rsi ? 1 : 0) + (on.macd ? 1 : 0)
-    const ch = createChart(ref, { height: 300 + (panes - 1) * 120, layout: { background: { color: 'transparent' }, textColor: col.tx, panes: { separatorColor: col.gr } }, grid: { vertLines: { color: col.gr }, horzLines: { color: col.gr } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false }, crosshair: { mode: 0 } })
+    const ch = createChart(ref, { height: full ? Math.max(260, window.innerHeight - 230 - (panes - 1) * 100) : 300 + (panes - 1) * 120, layout: { background: { color: 'transparent' }, textColor: col.tx, panes: { separatorColor: col.gr } }, grid: { vertLines: { color: col.gr }, horzLines: { color: col.gr } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false }, crosshair: { mode: 0 } })
     const c = ch.addSeries(CandlestickSeries, { upColor: '#16a34a', downColor: '#dc2626', borderVisible: false, wickUpColor: '#16a34a', wickDownColor: '#dc2626' })
     const T = (b: Bar) => b[0] as UTCTimestamp
+    chR.current = ch; srR.current = c
+    ch.timeScale().subscribeVisibleLogicalRangeChange(() => bump(n => n + 1))
     c.setData(data.map(b => ({ time: T(b), open: b[1], high: b[2], low: b[3], close: b[4] })))
     const closes = data.map(b => b[4])
     const line = (vals: number[], color: string, pane = 0, w: 1 | 2 = 1, dash = false) => { const l = ch.addSeries(LineSeries, { color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, lineStyle: dash ? LineStyle.Dashed : LineStyle.Solid }, pane); l.setData(data.map((b, i) => ({ time: T(b), value: vals[i] })).filter(p => !isNaN(p.value))); return l }
@@ -109,13 +126,28 @@ function ChartBox({ bars, x, t }: { bars: Bar[] | null | undefined; x: typeof X.
     ch.timeScale().setVisibleLogicalRange({ from: Math.max(0, data.length - n), to: data.length + 2 })
     const ro = new ResizeObserver(() => ch.applyOptions({ width: ref.clientWidth })); ro.observe(ref)
     return () => { ro.disconnect(); ch.remove() }
-  }, [ref, data, on, rng, tf])
+  }, [ref, data, on, rng, tf, full])
   if (bars === undefined) return <div className="card"><p className="note">{t.loading}</p></div>
   if (!bars) return <div className="card"><p className="note">{t.chartNo}</p></div>
-  const tog: [string, string][] = [['s20', 'SMA20'], ['s50', 'SMA50'], ['s200', 'SMA200'], ['bb', 'Bollinger'], ['vol', x.volume], ['rsi', 'RSI'], ['macd', 'MACD'], ['lv', x.levelsBtn]]
-  return <div className="card chartbox">
-    <div className="chips"><button className={tf === 'd' ? 'on' : ''} onClick={() => setTf('d')}>{x.d}</button><button className={tf === 'w' ? 'on' : ''} onClick={() => setTf('w')}>{x.w}</button><span className="sp" />{[[22, '1M'], [66, '3M'], [126, '6M'], [252, '1Y'], [504, '2Y']].map(([n, l]) => <button key={l} className={rng === n ? 'on' : ''} onClick={() => setRng(n as number)}>{l}</button>)}</div>
-    <div ref={setRef} dir="ltr" />
+  const tog: [string, string][] = [['s20', ar ? 'متوسط 20' : 'SMA20'], ['s50', ar ? 'متوسط 50' : 'SMA50'], ['s200', ar ? 'متوسط 200' : 'SMA200'], ['bb', ar ? 'بولينجر' : 'Bollinger'], ['vol', x.volume], ['rsi', 'RSI'], ['macd', 'MACD'], ['lv', x.levelsBtn]]
+  const ev = (e: React.PointerEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); const px = e.clientX - r.left, py = e.clientY - r.top; const l = chR.current?.timeScale().coordinateToLogical(px), p = srR.current?.coordinateToPrice(py); return l == null || p == null ? null : { l: l as number, p: p as number } }
+  const xy = (q: { l: number; p: number }) => ({ x: chR.current?.timeScale().logicalToCoordinate(q.l as never) ?? -99, y: srR.current?.priceToCoordinate(q.p) ?? -99 })
+  const down = (e: React.PointerEvent) => { if (!tool) return; const q = ev(e); if (!q) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setCur({ k: tool, c: col, pts: tool === 'pen' ? [q] : [q, q] }) }
+  const move = (e: React.PointerEvent) => { if (!cur) return; const q = ev(e); if (!q) return; setCur(cur.k === 'pen' ? { ...cur, pts: [...cur.pts, q] } : { ...cur, pts: [cur.pts[0], q] }) }
+  const up = () => { if (cur) { saveD([...drs, cur]); setCur(null) } }
+  const shape = (d: Dr, i: number) => { const P = d.pts.map(xy), a0 = P[0], b0 = P[P.length - 1]; const w = chR.current ? (ref?.clientWidth || 0) : 0
+    if (d.k === 'h') return <line key={i} x1={0} x2={w} y1={a0.y} y2={a0.y} stroke={d.c} strokeWidth={1.6} strokeDasharray="6 4" />
+    if (d.k === 'line') return <line key={i} x1={a0.x} y1={a0.y} x2={b0.x} y2={b0.y} stroke={d.c} strokeWidth={2} strokeLinecap="round" />
+    if (d.k === 'rect') return <rect key={i} x={Math.min(a0.x, b0.x)} y={Math.min(a0.y, b0.y)} width={Math.abs(a0.x - b0.x)} height={Math.abs(a0.y - b0.y)} fill={d.c + '22'} stroke={d.c} strokeWidth={1.6} />
+    return <polyline key={i} points={P.map(q => q.x + ',' + q.y).join(' ')} fill="none" stroke={d.c} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /> }
+  const tools: [Dr['k'], string][] = [['line', ar ? 'خط' : 'Line'], ['h', ar ? 'أفقي' : 'Level'], ['rect', ar ? 'مستطيل' : 'Box'], ['pen', ar ? 'قلم' : 'Pen']]
+  return <div className={'card chartbox' + (full ? ' full' : '')}>
+    <div className="chips"><button className={tf === 'd' ? 'on' : ''} onClick={() => setTf('d')}>{x.d}</button><button className={tf === 'w' ? 'on' : ''} onClick={() => setTf('w')}>{x.w}</button><span className="sp" />{[[22, '1M'], [66, '3M'], [126, '6M'], [252, '1Y'], [504, '2Y']].map(([n, l]) => <button key={l} className={rng === n ? 'on' : ''} onClick={() => setRng(n as number)}>{l}</button>)}<button onClick={() => setFull(f => !f)}>{full ? (ar ? 'إغلاق' : 'Close') : (ar ? 'ملء الشاشة' : 'Fullscreen')}</button></div>
+    <div className="cwrap" onPointerMove={() => bump(n => n + 1)} onWheel={() => bump(n => n + 1)}><div ref={setRef} dir="ltr" />
+      <svg className={'ov' + (tool ? ' act' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>{[...drs, ...(cur ? [cur] : [])].map(shape)}</svg></div>
     <div className="chips tog">{tog.map(([k, l]) => <button key={k} className={on[k] ? 'on' : ''} onClick={() => set(k)}>{l}</button>)}</div>
-    <p className="note">{x.bars}: {new Date(bars[bars.length - 1][0] * 1000).toISOString().slice(0, 10)} · {x.intraday}</p></div>
+    <div className="chips tog"><b className="sm mut" style={{ alignSelf: 'center' }}>{ar ? 'رسم' : 'Draw'}</b>{tools.map(([k, l]) => <button key={k} className={tool === k ? 'on' : ''} onClick={() => setTool(tool === k ? '' : k)}>{l}</button>)}
+      {COLORS.map(c => <button key={c} aria-label={c} className={'dot' + (col === c ? ' sel' : '')} style={{ background: c }} onClick={() => setCol(c)} />)}
+      <button onClick={() => saveD(drs.slice(0, -1))}>{ar ? 'تراجع' : 'Undo'}</button><button onClick={() => saveD([])}>{ar ? 'مسح الكل' : 'Clear'}</button></div>
+    <p className="note">{x.bars}: {new Date(bars[bars.length - 1][0] * 1000).toISOString().slice(0, 10)}</p></div>
 }
