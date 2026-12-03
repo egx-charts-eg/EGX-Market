@@ -32,6 +32,8 @@ jobs:
           node tools/fetch-history.mjs
           node tools/scan.mjs
       - run: npm run build
+        env:
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
       - id: deployment
