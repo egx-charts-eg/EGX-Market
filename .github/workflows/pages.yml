@@ -1,0 +1,36 @@
+name: Refresh data and deploy
+on:
+  schedule:
+    - cron: '17,47 7-12 * * 0-4'   # in-session refresh (Sun-Thu, UTC window covers the Cairo session in winter and summer time)
+    - cron: '25 13 * * 0-4'        # after the close
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Fetch prices (delayed all-stock feed) and daily history
+        run: |
+          node tools/fetch-market.mjs
+          node tools/fetch-history.mjs
+          node tools/scan.mjs
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deployment
+        uses: actions/deploy-pages@v4
