@@ -1,0 +1,19 @@
+name: Keep scheduled runs alive
+on:
+  schedule:
+    - cron: '41 5 1 * *'   # monthly: GitHub pauses scheduled workflows in a public repo after 60 days without activity
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          date -u +%FT%TZ > .keepalive
+          git add .keepalive
+          git commit -m "keepalive $(date -u +%F)" || true
+          git push
