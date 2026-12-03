@@ -3,9 +3,13 @@ import { useEffect, useState } from 'react'
 type Snap<T> = { fetchedAt: string; data: T }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type A = any
+// vendor/partner names never reach the screen (house rule: no source branding for data vendors); links keep their targets
+const clean = (x: string) => x.replace(/\s*\(\s*(?:MistNews|EGX Live)[^)]*\)/g, '').replace(/\s*\(\s*عبر[^)]*\)/g, '').replace(/(?:MistNews|EGX Live|eg-borsa)/gi, '').replace(/[ ]{2,}/g, ' ')
+// news headlines often end with " - <publisher>"; the neutral source link replaces it
+const cut = (x: string) => (x || '').replace(/\s+[-–—]\s+[^-–—]{2,40}$/, '')
 export function useRelay(name: string) {
   const [s, setS] = useState<Snap<A> | null>(null); const [err, setErr] = useState(false)
-  useEffect(() => { fetch(`data/relay/${name}.json?${Math.floor(Date.now() / 600000)}`).then(r => { if (!r.ok) throw 0; return r.json() }).then(setS).catch(() => setErr(true)) }, [name])
+  useEffect(() => { fetch(`data/relay/${name}.json?${Math.floor(Date.now() / 600000)}`).then(r => { if (!r.ok) throw 0; return r.text() }).then(x => setS(JSON.parse(clean(x)))).catch(() => setErr(true)) }, [name])
   return { s, err }
 }
 const L = {
@@ -26,14 +30,14 @@ const sgn = (n: number) => <b className={n >= 0 ? 'up' : 'dn'} dir="ltr">{n >= 0
 export function NewsList({ lang, limit }: { lang: string; limit?: number }) {
   const { s } = useRelay('news'); const l = L[lang as 'ar' | 'en']
   if (!s || !s.data.items?.length) return null
-  return <div className="card"><h2>{l.news}</h2>{s.data.items.slice(0, limit || 99).map((n: A) => <a key={n.id} href={n.url} target="_blank" rel="noopener noreferrer" className="row" style={{ textDecoration: 'none', color: 'inherit' }}><div className="n"><b style={{ whiteSpace: 'normal' }}>{n.headline}</b><small>{n.isOfficial ? l.official + ' · ' : ''}{n.sourceName} · {when(n.publishedAt, lang)}</small></div></a>)}</div>
+  return <div className="card"><h2>{l.news}</h2>{s.data.items.slice(0, limit || 99).map((n: A) => <a key={n.id} href={n.url} target="_blank" rel="noopener noreferrer" className="row" style={{ textDecoration: 'none', color: 'inherit' }}><div className="n"><b style={{ whiteSpace: 'normal' }}>{cut(n.headline)}</b><small>{n.isOfficial ? l.official + ' · ' : ''}{when(n.publishedAt, lang)} · {l.src} ↗</small></div></a>)}</div>
 }
 
 export function Investors({ lang }: { lang: string }) {
   const l = L[lang as 'ar' | 'en']
   return <Wrap name="investors" lang={lang}>{(d) => { const r = d.investorReport, ls = d.liveSummary, au = d.audit
     return <>
-      <div className="card"><h2>{r.verdict?.headlineAr}</h2><p className="note" style={{ marginTop: 0 }}>{r.verdict?.summaryAr}</p><p className="note">{r.sessionDateLabel} · {l.src}: <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{r.sourceNameAr}</a></p></div>
+      <div className="card"><h2>{r.verdict?.headlineAr}</h2><p className="note" style={{ marginTop: 0 }}>{r.verdict?.summaryAr}</p><p className="note">{r.sessionDateLabel} · <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{l.src} ↗</a></p></div>
       <div className="card"><h2>{l.cats}</h2>{r.categories.map((c: A) => <div className="lbl" key={c.id}><span>{c.labelAr}</span><span><span className={c.direction === 'BUY' ? 'up' : 'dn'}>{c.direction === 'BUY' ? l.buy : l.sell}</span> {sgn(c.netEgp)}</span></div>)}</div>
       <div className="card"><h2>{l.ent}</h2>{r.entityTypes.map((c: A) => <div className="lbl" key={c.id}><span>{c.labelAr} <small className="mut">{l.share} {c.sharePercent}%</small></span>{sgn(c.netEgp)}</div>)}<h2 style={{ marginTop: 14 }}>{l.nat}</h2>{r.nationalities.map((c: A) => <div className="lbl" key={c.id}><span>{c.labelAr} <small className="mut">{l.share} {c.sharePercent}%</small></span>{sgn(c.netEgp)}</div>)}</div>
       <div className="card"><h2>{l.total}</h2><div className="grid">
@@ -79,7 +83,7 @@ export function Tomorrow({ lang }: { lang: string }) {
       {i.entryZone && <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))' }} dir="ltr"><div><small className="mut">{l.entry}</small><br /><b>{f2(i.entryZone.low)}-{f2(i.entryZone.high)}</b></div><div><small className="mut">{l.stop}</small><br /><b className="dn">{f2(i.stopLoss?.price)}</b></div><div><small className="mut">{l.t1}</small><br /><b className="up">{f2(i.targets?.target1)}</b></div><div><small className="mut">{l.t2}</small><br /><b className="up">{f2(i.targets?.target2)}</b></div></div>}
       {open === i.id && <><p className="note"><b>{l.scen}:</b> {i.tomorrowScenarioAr}</p><p className="note">{i.technicalSummaryAr}</p><p className="note">{i.smartMoneyFlowNoteAr}</p><p className="note">{i.newsVsTechnicalVerdictAr}</p></>}</div>)}
     <h2 style={{ fontSize: 15 }}>{l.watch}</h2><div className="card">{d.watchlistCandidates.map((w: A, k: number) => <div className="lbl" key={w.symbol + k}><span style={{ flex: 1 }}><b>{w.symbol}</b> <small className="mut">{w.noteAr || w.primaryReasonAr || w.reasonAr || ''}</small></span></div>)}</div>
-    <h2 style={{ fontSize: 15 }}>{l.radar}</h2><div className="card">{d.newsImpactRadar.slice(0, 10).map((n: A) => <a key={n.newsId} href={n.sourceUrl} target="_blank" rel="noopener noreferrer" className="row" style={{ textDecoration: 'none', color: 'inherit' }}><div className="n"><b style={{ whiteSpace: 'normal' }}>{n.title}</b><small>{n.impactClassification} · {n.materialityLabelAr} · {n.sourceName}</small></div></a>)}</div>
-    {(d.positiveNewsStocks.length > 0 || d.negativeNewsStocks.length > 0) && <div className="card"><h2>{l.pos}</h2>{d.positiveNewsStocks.map((n: A, k: number) => <div className="lbl" key={k}><span style={{ flex: 1 }}><b>{n.symbol}</b> <small className="mut">{n.headline}</small></span></div>)}<h2 style={{ marginTop: 12 }}>{l.neg}</h2>{d.negativeNewsStocks.map((n: A, k: number) => <div className="lbl" key={k}><span style={{ flex: 1 }}><b>{n.symbol}</b> <small className="mut">{n.headline}</small></span></div>)}</div>}
+    <h2 style={{ fontSize: 15 }}>{l.radar}</h2><div className="card">{d.newsImpactRadar.slice(0, 10).map((n: A) => <a key={n.newsId} href={n.sourceUrl} target="_blank" rel="noopener noreferrer" className="row" style={{ textDecoration: 'none', color: 'inherit' }}><div className="n"><b style={{ whiteSpace: 'normal' }}>{cut(n.title)}</b><small>{n.impactClassification} · {n.materialityLabelAr} · {l.src} ↗</small></div></a>)}</div>
+    {(d.positiveNewsStocks.length > 0 || d.negativeNewsStocks.length > 0) && <div className="card"><h2>{l.pos}</h2>{d.positiveNewsStocks.map((n: A, k: number) => <div className="lbl" key={k}><span style={{ flex: 1 }}><b>{n.symbol}</b> <small className="mut">{cut(n.headline)}</small></span></div>)}<h2 style={{ marginTop: 12 }}>{l.neg}</h2>{d.negativeNewsStocks.map((n: A, k: number) => <div className="lbl" key={k}><span style={{ flex: 1 }}><b>{n.symbol}</b> <small className="mut">{cut(n.headline)}</small></span></div>)}</div>}
     <p className="note">{d.methodologyDisclaimerAr}</p></> }}</Wrap>
 }
