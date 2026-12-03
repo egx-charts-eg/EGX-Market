@@ -35,11 +35,36 @@ const egxlive = {
 // Field names follow the provider's documented "price" response (latest price, open, high, low, previous close, volume, change); confirm against a real response once the key exists.
 const mapQuote = (t, q) => ({ t, p: q.price ?? q.last, o: q.open, h: q.high, l: q.low, v: q.volume, ch: q.change_pct ?? (q.prev_close ? (100 * (q.price - q.prev_close)) / q.prev_close : 0) });
 
+
+// Partner relay (owner OK relayed by our user): ONE server-side fetch of the partner's public /api/market/overview, cached for all users.
+// Never exposes keys (none are used). Fails soft: any error, bad row or END_OF_DAY status falls back to the delayed feed.
+const RELAY_BASE = 'https://eg-borsa.ai.studio';
+const relay = {
+  live: true,
+  async quotes(env) {
+    if (env.RELAY_ENABLED === '0') throw new Error('relay off');
+    const r = await fetch(`${env.RELAY_BASE || RELAY_BASE}/api/market/overview`, { headers: { 'user-agent': 'EGX-Market-TradinGo/1.0 (server cache, 1 fetch/min)', accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('relay HTTP ' + r.status);
+    const j = await r.json(); const asOf = Date.now();
+    const rows = (j.quotes || []).filter(q => q.instrumentType === 'stock' && q.validity === 'VALID' && q.price > 0 && q.previousClose > 0 && Math.abs(q.price / q.previousClose - 1) <= 0.105)
+      .map(q => ({ t: q.symbol, p: q.price, ch: q.changePercent, v: q.volume, val: q.turnoverEgp, mc: q.marketCapEgp, h: q.high, l: q.low, o: q.open, en: q.nameEn, ar: q.nameAr, secAr: q.sectorAr, src: 'relay', asOf, status: q.dataStatus }));
+    if (rows.length < 100) throw new Error('relay too few rows');
+    return rows;
+  },
+};
+const PASS = { investors: 'investor-stats', news: 'live-news', setups: 'daily-setups', tomorrow: 'tomorrow-ideas' };
 import { refresh } from './combiner.mjs';
-const providers = { delayed, egxlive };
+const providers = { delayed, egxlive, relay };
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const m = url.pathname.match(/^\/api\/relay\/(investors|news|setups|tomorrow)$/);
+    if (m) { // cached passthrough of the partner's read endpoints: one fetch per TTL for all users
+      const key = 'relay:' + m[1], hit = await env.KV.get(key), ttl = m[1] === 'news' ? 120 : 300;
+      if (hit) { const c = JSON.parse(hit); if (Date.now() - Date.parse(c.fetchedAt) < ttl * 1000) return json(c); }
+      try { const r = await fetch(`${env.RELAY_BASE || RELAY_BASE}/api/market/${PASS[m[1]]}`, { headers: { 'user-agent': 'EGX-Market-TradinGo/1.0' }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw 0; const b = { fetchedAt: new Date().toISOString(), data: await r.json() }; await env.KV.put(key, JSON.stringify(b)); return json(b); }
+      catch { return hit ? json(JSON.parse(hit)) : new Response('unavailable', { status: 502 }); }
+    }
     if (url.pathname !== '/api/market') return new Response('not found', { status: 404 });
     const cached = await env.KV.get('market'); const ttl = +env.CACHE_SECONDS || 5;
     if (cached) { const c = JSON.parse(cached); if (Date.now() - Date.parse(c.updated) < ttl * 1000) return json(c); }
@@ -52,8 +77,8 @@ export default {
       const body = { updated: new Date().toISOString(), delayed: r.liveCount === 0, liveCount: r.liveCount, rows: Object.entries(r.state.table).map(([t, x]) => ({ t, ...x })) };
       await env.KV.put('market', JSON.stringify(body)); return json(body);
     }
-    const p = providers[env.DATA_PROVIDER || 'delayed'];
-    const rows = await p.quotes(env, ctx);
+    let p = providers[env.DATA_PROVIDER || 'delayed'], rows;
+    try { rows = await p.quotes(env, ctx); } catch { p = delayed; rows = await p.quotes(env, ctx); }   // fallback to the delayed feed
     const body = { updated: new Date().toISOString(), delayed: !p.live, rows };
     await env.KV.put('market', JSON.stringify(body));
     return json(body);

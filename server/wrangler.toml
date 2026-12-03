@@ -2,8 +2,9 @@ name = "egx-market-api"
 main = "worker.mjs"
 compatibility_date = "2026-11-01"
 [vars]
-DATA_PROVIDER = "delayed"   # "delayed" | "egxlive" | "combined" (combined = recommended once keys exist)
+DATA_PROVIDER = "delayed"   # "delayed" | "egxlive" | "relay" | "combined" (combined = recommended once keys exist)
 CACHE_SECONDS = "5"
+RELAY_ENABLED = "1"   # set "0" to switch the partner relay off instantly
 REQ_PER_RUN = "10"
 # [[kv_namespaces]] binding = "KV"  (id added at deploy)
 # [triggers] crons = ["* 8-12 * * 0-4"]   # session window in UTC, winter time
