@@ -1,0 +1,5 @@
+node_modules
+dist
+public/data/h
+public/data/market.json
+public/data/scan.json
