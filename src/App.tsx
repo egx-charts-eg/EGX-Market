@@ -64,6 +64,7 @@ export default function App() {
     load(); const i = setInterval(load, 60000); return () => clearInterval(i)
   }, [])
   const openStock = (r: Row) => { setSel(r); setHist(x => [{ t: r.t, p: r.p, at: Date.now() }, ...x.filter(y => !(y.t === r.t && Date.now() - y.at < 3600e3))].slice(0, 100)) }
+  useEffect(() => { if (!data) return; const f = () => { const m = /^#\/?stock\/([A-Za-z0-9.\-]+)/.exec(location.hash); if (!m) return; const r = data.rows.find(y => y.t === m[1].toUpperCase()); if (r) { setSel(r); history.replaceState(null, "", location.pathname + location.search) } }; f(); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [data])
   const toggle = (id: string) => setFavs(f => f.includes(id) ? f.filter(x => x !== id) : [...f, id])
   const go = (k: string, s = '') => { setTab(k); setSub(s); window.scrollTo(0, 0) }
   const tabs: [string, string, string][] = [['home', 'home', t.home], ['market', 'market', t.market], ['opp', 'opp', t.opp], ['chat', 'chat', lang === 'ar' ? 'المساعد' : 'Assistant'], ['more', 'more', t.more]]

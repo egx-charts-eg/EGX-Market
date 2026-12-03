@@ -71,3 +71,5 @@ nav.tabs button.on{color:var(--ac)}nav.tabs button.on svg{stroke-width:2.3}
 .cm{margin:0 0 4px}.cm.li{padding-inline-start:6px}.cm.h{font-weight:700;margin-top:6px}.gap{height:6px}
 .compose{position:fixed;inset-inline:0;bottom:calc(58px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 14px;display:flex;gap:8px;max-width:760px;margin:0 auto;z-index:5}.compose input{flex:1;border:1px solid var(--bd);background:var(--card);border-radius:16px;padding:12px 14px;min-width:0}
 .chips.tog{flex-wrap:wrap;overflow:visible}
+
+.row .n b .pill{display:inline-block;width:auto;margin-inline-start:6px;padding:1px 8px;vertical-align:middle}.row .n b span.pill{display:inline-block}
